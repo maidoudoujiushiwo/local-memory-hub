@@ -2,7 +2,9 @@
 
 **换一个 AI、开一个新对话，项目都能接着做。** Local Memory Hub 让支持 MCP 的 AI 客户端共用你本机的 Markdown 或 Obsidian 笔记、已确认的决定和未完成的任务。先查到「上次定了什么、原文在哪、现在做什么」，需要交接时，再把相关内容装进一份限长的 Markdown。
 
-[开始使用](#接上-mcp就在对话里用) · [Token 实测](#实测同一个接手问题少用-691-的输入-token) · [答案实测](#全文和交接包的答案差多少) · [如何更新](#如何更新资料记忆和程序) · [English](#local-memory-for-your-ai)
+核心检索方案是 **BAAI/bge-small-zh-v1.5 + SQLite FTS5**。RRF 合并语义和词法结果，打包器按行保留原文，在预算内组装交接包。纯 FTS5 可独立运行。
+
+[开始使用](#接上-mcp就在对话里用) · [Token 实测](#实测同一个接手问题少用-691-的输入-token) · [BGE 实测](#实测-bge-找到了哪些原文) · [如何更新](#如何更新资料记忆和程序) · [English](#local-memory-for-your-ai)
 
 ## 一个决定，怎么从上个对话传到下个对话
 
@@ -34,7 +36,7 @@
 
 短包保留了两条核对所需的原文。「客户端负责启动进程」在 [MCP 接入说明第 4 行](docs/mcp_setup.md#L4)；「默认硬上限为 1,500 个估算 Token」在[架构说明第 9 行](docs/architecture.md#L9)。省下的是新对话里需要重发的背景。MCP 在本机先按任务找片段，再按预算拼成一包。节省比例随问题和原本要发的资料变化。
 
-**这次核对的是证据覆盖。** 原问题的两条依据都在短包里。下节用六道题比较两种输入生成的回答。原短包省掉了[架构说明第 22 行](docs/architecture.md#L22)关于人工审核和 `pending_review` 的规则。后来改问审核规则，按相同的 1,500 个估算 Token 预算重新打包，找回了这段原文。接手范围从部署变成审核时，按新问题检索或重新打包。
+**这次核对的是证据覆盖。** 原问题的两条依据都在短包里。下节用六个任务核对检索和交接包保留的原文。原短包省掉了[架构说明第 22 行](docs/architecture.md#L22)关于人工审核和 `pending_review` 的规则。后来改问审核规则，按相同的 1,500 个估算 Token 预算重新打包，找回了这段原文。接手范围从部署变成审核时，按新问题检索或重新打包。
 
 <details>
 <summary>实测方法</summary>
@@ -43,30 +45,25 @@
 
 </details>
 
-## 全文和交接包的答案差多少
+## 实测 BGE 找到了哪些原文
 
-**六个任务里，两组都答对了 20/24 个关键事实。带正确原文行号的事实，全文是 19/24，短包是 15/24。** 同一个本机 Qwen3-4B-Q4_K_M 各答一次，输入合计从 24,088 降到 9,962 Token，减少 **58.6%**。短包在生成前带上了 21/24 项的预设证据行。
+用约 **95.8 MB** 的本机 **BAAI/bge-small-zh-v1.5**，测试客户端接入、审核、索引维护、交接、项目接手和实验复核六个任务。每题预先指定四项原文证据。两组共用公开资料和相同交接预算，分别运行纯 FTS5 与 **BGE + FTS5 + RRF**。
 
-| 任务 | 全文事实 | 全文引用 | 短包事实 | 短包引用 |
-| --- | ---: | ---: | ---: | ---: |
-| 客户端接入 | 4/4 | 4/4 | 2/4 | 1/4 |
-| 审核与写入权限 | 3/4 | 3/4 | 3/4 | 3/4 |
-| 索引更新和删除 | 4/4 | 4/4 | 4/4 | 0/4 |
-| 交接包与发送规则 | 3/4 | 3/4 | 4/4 | 4/4 |
-| 接手示例项目 | 2/4 | 2/4 | 3/4 | 3/4 |
-| 解读早期盲测 | 4/4 | 3/4 | 4/4 | 4/4 |
-| **合计** | 20/24 | 19/24 | 20/24 | 15/24 |
+| 指标 | 纯 FTS5 | BGE 混合检索 |
+| --- | ---: | ---: |
+| 检索候选覆盖的证据 | 21/24 | 21/24 |
+| 进入交接包的证据 | 21/24 | 21/24 |
+| 文件及行号核对正确的摘录 | 18/18 | 18/18 |
+| 六个交接包的估算 Token 合计 | 8,002 | 7,976 |
 
-差异主要发生在具体任务上。**索引维护题**里，短包组答对四项，却都引到标题第 1 行，正文在第 7 行。**客户端接入题**缺了三项原文，模型还把客户端配置路径当成 Hub 的默认配置。**示例项目**只有三份短笔记，全文需 807 Token，交接包需 1,206 Token。
-
-每个任务核对 4 项。事实得分要求答对关键细节，引用得分还要求原文行号能支持答案，且该行确实在模型输入中。这是一个本机模型的单次实测。 [题目、原文行号和 12 份模型回答](docs/handoff-quality-benchmark.md)
+BGE 为 **18 个片段**生成了 **512 维向量**，六次查询均走混合检索。这批资料较少，两组覆盖了同样的证据。三项漏掉的证据都在客户端接入指南。逐项补查时，两组都在 `--config` 参数那一问找到了目标原文，其余两问仍未命中。这里衡量原文能否被找到、保留并回查。 [逐题证据与行号](docs/handoff-quality-benchmark.md)
 
 ## 技术上怎么做
 
 | 环节 | 实现 |
 | --- | --- |
 | **把本地文档变成可查的证据** | 索引器按修改时间、大小和 SHA-256 增量更新，把 Markdown 切成带项目、路径和行区间的片段，写入 SQLite。 [索引器](source_indexer.py) |
-| **只取跟当前任务相关的片段** | 默认用 FTS5 做词法检索，中文查询生成二字和三字词元。装了可选的本地 BGE 向量模型后，系统用 RRF 合并词法排名和语义排名。 [检索实现](hybrid_search.py) |
+| **只取跟当前任务相关的片段** | 小型 BGE 向量模型负责语义召回，FTS5 负责字词匹配，中文查询生成二字和三字词元。RRF 合并两路排名。向量未就绪时，FTS5 提供回退。 [检索实现](hybrid_search.py) |
 | **把长期记忆的写入权交给人** | MCP 提议的独立 SQLite 连接通过 `set_authorizer` 只允许向 `review_items` 插入记录。候选固定为 `pending_review`，由本机审核台批准。 [MCP 服务](mcp_server.py) · [审核实现](memory_review.py) |
 | **在输入模型前控制长度** | 打包器按任务取原文、有效记忆和最多 10 条未完成的项目任务。记忆和任务各有预算，原文沿行边界裁剪，整体再检查一次估算上限，默认 1,500。默认快路径直接拼装，无需生成模型。 [交接包实现](handoff.py) |
 
@@ -82,6 +79,15 @@ codex mcp list
 ~~~
 
 [Antigravity、Claude Code、Cursor 和其他客户端的配置](docs/mcp_setup.md)
+
+要启用实测使用的 BGE 语义检索，在仓库目录运行下面两条命令。
+
+~~~sh
+python -m pip install -r requirements-vector.txt
+python -B scripts/download_bge_model.py
+~~~
+
+首次向量索引未完成时，查询仍走 FTS5。
 
 用自己的资料时，把[示例配置](config.example.json)复制为 `config.json`，将演示挂载换成你的 Markdown 或 Obsidian 目录并设为只读。需要多个客户端共用时，在各自的 MCP 启动参数中传入 `--config` 和同一个配置文件的绝对路径。搜索、打包和提交候选都在对话里做。要批准候选时，用同一配置运行 `python -B app.py --config config.json` 打开本机审核台。
 
@@ -108,7 +114,9 @@ git pull --ff-only origin main
 
 **Switch AI clients or start a new chat and pick up where you left off.** Local Memory Hub gives MCP clients access to the same local Markdown or Obsidian notes, approved decisions, and open tasks. Ask what was decided, where it was recorded, and what to do next. When you hand off the work, send a Markdown brief with a token budget and references to the original lines.
 
-[Get started](#connect-mcp-and-use-it-in-chat) · [Token benchmark](#one-handoff-used-691-fewer-input-tokens) · [Answer quality](#answer-quality-with-full-text-and-handoff-packs) · [How to update](#update-notes-memories-and-the-app) · [中文](#给-ai-装一个本地大脑)
+The recommended retrieval path combines **BAAI/bge-small-zh-v1.5 and SQLite FTS5**. RRF merges semantic and lexical rankings, and the pack builder keeps source lines within a fixed budget. FTS5 also works on its own.
+
+[Get started](#connect-mcp-and-use-it-in-chat) · [Token benchmark](#one-handoff-used-691-fewer-input-tokens) · [BGE benchmark](#evidence-retrieved-with-bge) · [How to update](#update-notes-memories-and-the-app) · [中文](#给-ai-装一个本地大脑)
 
 ## How a decision makes it into the next chat
 
@@ -138,7 +146,7 @@ This handoff used three public documents from the repo. Both inputs carried the 
 
 The brief retained both facts. The client launches the server ([MCP setup, line 4](docs/mcp_setup.md#L4)), and the default hard cap is 1,500 estimated tokens ([architecture, line 9](docs/architecture.md#L9)). The smaller input comes from searching the local files for the task and passing on the matching excerpts. The reduction depends on the question and what you would otherwise send.
 
-**This test checked evidence coverage.** The brief kept the two facts required for the original question. The next section compares generated answers across six tasks. The first brief left out the `pending_review` rule and human approval process in [architecture, line 22](docs/architecture.md#L22). A new brief focused on review brought back that passage with the same budget of 1,500 estimated tokens. If the task changes from setup to review, search again or rebuild the brief for the new question.
+**This test checked evidence coverage.** The brief kept the two facts required for the original question. The next section checks which evidence retrieval finds and which excerpts reach the pack. The first brief left out the `pending_review` rule and human approval process in [architecture, line 22](docs/architecture.md#L22). A new brief focused on review brought back that passage with the same budget of 1,500 estimated tokens. If the task changes from setup to review, search again or rebuild the brief for the new question.
 
 <details>
 <summary>Benchmark method</summary>
@@ -147,30 +155,25 @@ The test mounted `docs/architecture.md`, `docs/mcp_setup.md`, and `docs/why-not-
 
 </details>
 
-## Answer quality with full text and handoff packs
+## Evidence retrieved with BGE
 
-**Both inputs yielded 20 correct facts out of 24 across six tasks. Full documents produced 19 facts with supporting line references, and handoff packs produced 15.** The same local Qwen3-4B-Q4_K_M answered each pair. Total input fell from 24,088 to 9,962 tokens, a **58.6% reduction**. The packs included a reference evidence line for 21 of the 24 checks before generation.
+We tested the local **BAAI/bge-small-zh-v1.5** embedding model (about **95.8 MB** of weights) on six tasks covering client setup, review, index maintenance, handoff, project pickup, and evaluation. We specified four source checks per task in advance. FTS5 alone and **BGE + FTS5 + RRF** used the same public corpus and pack budget.
 
-| Task | Full facts | Full citations | Pack facts | Pack citations |
-| --- | ---: | ---: | ---: | ---: |
-| Connect a new MCP client | 4/4 | 4/4 | 2/4 | 1/4 |
-| Review the memory-write boundary | 3/4 | 3/4 | 3/4 | 3/4 |
-| Check index refresh and deletion | 4/4 | 4/4 | 4/4 | 0/4 |
-| Hand off to another AI | 3/4 | 3/4 | 4/4 | 4/4 |
-| Pick up Star Atlas Assistant | 2/4 | 2/4 | 3/4 | 3/4 |
-| Interpret the prototype evaluation | 4/4 | 3/4 | 4/4 | 4/4 |
-| **Total** | 20/24 | 19/24 | 20/24 | 15/24 |
+| Metric | FTS5 alone | BGE hybrid search |
+| --- | ---: | ---: |
+| Evidence points found in retrieval candidates | 21/24 | 21/24 |
+| Evidence points carried into the packs | 21/24 | 21/24 |
+| Excerpts verified against file and line | 18/18 | 18/18 |
+| Estimated tokens across six packs | 8,002 | 7,976 |
 
-The differences depended on the task. In the **index maintenance** task, the pack answer got all four facts right and cited the title at line 1 for every one. The evidence was on line 7. In the **MCP setup** task, three source passages were missing from the pack, and the model mistook a client config path for the Hub default. The **demo project** had only three short notes. The full-text input used 807 tokens and the pack used 1,206.
-
-Fact credit requires the requested details to be correct. Citation credit also requires a source line that supports the answer and appeared in that input. Each task has four checks. This is one run on one local model. [Questions, line references, and all 12 answers](docs/handoff-quality-benchmark.md)
+BGE produced **512-dimensional vectors for 18 chunks**, and all six queries used hybrid retrieval. Both methods covered the same evidence in this small corpus. All three misses were in the client setup guide. Queried separately, both methods recovered the target passage for the `--config` question. The other two still missed their target lines. These figures measure retrieval, evidence retention, and traceability. [Questions, evidence, and source lines](docs/handoff-quality-benchmark.md)
 
 ## How it works under the hood
 
 | Stage | Implementation |
 | --- | --- |
 | **Index evidence** | An incremental indexer checks modification time, size, and SHA-256, then stores Markdown chunks in SQLite with their project, path, and line range. [Indexer](source_indexer.py) |
-| **Retrieve for the task** | FTS5 handles lexical search, with bigrams and trigrams for Chinese queries. With the optional local BGE model, reciprocal rank fusion (RRF) combines the lexical and semantic rankings. [Search](hybrid_search.py) |
+| **Retrieve for the task** | BGE retrieves semantically similar text. FTS5 handles lexical search, with bigrams and trigrams for Chinese queries. Reciprocal rank fusion (RRF) combines the rankings. FTS5 provides the fallback while embeddings are unavailable. [Search](hybrid_search.py) |
 | **Require approval for durable memory** | The MCP proposal writer uses a dedicated SQLite connection with `set_authorizer` to allow inserts into `review_items`. Proposals start as `pending_review` and can be approved in the local review UI. [MCP server](mcp_server.py) · [Review](memory_review.py) |
 | **Enforce a handoff budget** | The compiler takes relevant excerpts, active memories, and up to 10 open or in-progress tasks. Memories and tasks have their own budget allocations. Excerpts are trimmed at source-line boundaries and the final text is checked against the estimated cap, 1,500 by default. The default fast path assembles the brief without a language model. [Handoff compiler](handoff.py) |
 
@@ -186,6 +189,15 @@ codex mcp list
 ~~~
 
 [Setup for Antigravity, Claude Code, Cursor, and other clients](docs/mcp_setup.md)
+
+To enable the BGE semantic search used in the benchmark, run these commands from the checkout.
+
+~~~sh
+python -m pip install -r requirements-vector.txt
+python -B scripts/download_bge_model.py
+~~~
+
+FTS5 serves queries while the first embedding pass runs.
 
 To use your own notes, copy the [example config](config.example.json) to `config.json` and replace the demo mount with your read-only Markdown or Obsidian folder. To share the store, pass `--config` with the same absolute config path in each client's MCP command. Search, build handoffs, and queue proposals from chat. When you need to approve a proposal, open the local review UI with the same config using `python -B app.py --config config.json`.
 
