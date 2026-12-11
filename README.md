@@ -2,7 +2,7 @@
 
 **换一个 AI、开一个新对话，项目都能接着做。** Local Memory Hub 让支持 MCP 的 AI 客户端共用你本机的 Markdown 或 Obsidian 笔记、已确认的决定和未完成的任务。先查到「上次定了什么、原文在哪、现在做什么」，需要交接时，再把相关内容装进一份限长的 Markdown。
 
-[开始使用](#接上-mcp就在对话里用) · [Token 实测](#实测同一个接手问题少用-691-的输入-token) · [English](#local-memory-for-your-ai)
+[开始使用](#接上-mcp就在对话里用) · [Token 实测](#实测同一个接手问题少用-691-的输入-token) · [如何更新](#如何更新资料记忆和程序) · [English](#local-memory-for-your-ai)
 
 ## 一个决定，怎么从上个对话传到下个对话
 
@@ -33,6 +33,8 @@
 | **少用** | **2,780（69.1%）** |
 
 短包保留了两条核对所需的原文。「客户端负责启动进程」在 [MCP 接入说明第 4 行](docs/mcp_setup.md#L4)；「默认硬上限为 1,500 个估算 Token」在[架构说明第 9 行](docs/architecture.md#L9)。省下的是新对话里需要重发的背景。MCP 在本机先按任务找片段，再按预算拼成一包。节省比例随问题和原本要发的资料变化。
+
+**这次核对的是证据覆盖。** 原问题的两条依据都在短包里，两种输入各自生成的答案还没有做对照。原短包省掉了[架构说明第 22 行](docs/architecture.md#L22)关于人工审核和 `pending_review` 的规则。后来改问审核规则，按相同的 1,500 个估算 Token 预算重新打包，找回了这段原文。接手范围从部署变成审核时，按新问题检索或重新打包。
 
 <details>
 <summary>实测方法</summary>
@@ -69,6 +71,17 @@ codex mcp list
 
 > 新对话处理第一项项目任务前，用 local-memory-hub 查一次该项目并保留来源行号。项目不明确时只查「全局」。后续追问沿用已查到的资料。
 
+## 如何更新资料、记忆和程序
+
+1. **笔记改了，保存后再搜索。** 在已挂载的目录修改 Markdown 或 Obsidian 笔记。每个 MCP 进程首次搜索或打包时扫描，之后距上次扫描满 10 秒，下一次搜索或打包才触发扫描。它先看文件修改时间和大小，再用 SHA-256 确认内容变化，只重建变动文件的索引。成功扫过目录后，已经删除的文件会从检索结果移除。 [刷新触发](mcp_server.py#L122) · [增量索引](source_indexer.py)
+2. **已确认的决定变了，在审核台更正。** 新决定可以在对话中提交待审。要替换已有决定，在本机审核台的「可更正的本地记忆」里填旧记忆编号和新口径，再点「保存 / 更正记忆」。旧记录保留为「已更正」，后续的有效记忆检索会使用新记录。 [记忆更正](app.py#L245)
+3. **程序发新版，在安装目录拉取，再重启。** 先关闭 MCP 客户端和正在运行的审核台，备份现用的配置文件和 `db_path` 指向的 SQLite 数据库。如果你用 Git 克隆并跟随 `main`，在 MCP 实际启动的仓库目录运行下面的命令。同步成功后重新打开客户端，沿用原来的配置。新的 MCP 进程会加载更新后的代码和配置，并在启动时检查和补齐 SQLite 表结构。 [发布页](https://github.com/maidoudoujiushiwo/local-memory-hub/releases)
+
+~~~sh
+git status --short --branch
+git pull --ff-only origin main
+~~~
+
 验证命令为 `python -B scripts/audit_privacy.py` 和 `python -B tests/run_all.py`。演示项目和测试样本均为虚构。[MIT 许可证](LICENSE)
 
 ---
@@ -77,7 +90,7 @@ codex mcp list
 
 **Switch AI clients or start a new chat and pick up where you left off.** Local Memory Hub gives MCP clients access to the same local Markdown or Obsidian notes, approved decisions, and open tasks. Ask what was decided, where it was recorded, and what to do next. When you hand off the work, send a Markdown brief with a token budget and references to the original lines.
 
-[Get started](#connect-mcp-and-use-it-in-chat) · [Token benchmark](#one-handoff-used-691-fewer-input-tokens) · [中文](#给-ai-装一个本地大脑)
+[Get started](#connect-mcp-and-use-it-in-chat) · [Token benchmark](#one-handoff-used-691-fewer-input-tokens) · [How to update](#update-notes-memories-and-the-app) · [中文](#给-ai-装一个本地大脑)
 
 ## How a decision makes it into the next chat
 
@@ -106,6 +119,8 @@ This handoff used three public documents from the repo. Both inputs carried the 
 | **Saved** | **2,780 (69.1%)** |
 
 The brief retained both facts. The client launches the server ([MCP setup, line 4](docs/mcp_setup.md#L4)), and the default hard cap is 1,500 estimated tokens ([architecture, line 9](docs/architecture.md#L9)). The smaller input comes from searching the local files for the task and passing on the matching excerpts. The reduction depends on the question and what you would otherwise send.
+
+**This test checked evidence coverage.** The brief kept the two facts required for the original question. Comparing the answers a model produces would require a separate test. The first brief left out the `pending_review` rule and human approval process in [architecture, line 22](docs/architecture.md#L22). A new brief focused on review brought back that passage with the same budget of 1,500 estimated tokens. If the task changes from setup to review, search again or rebuild the brief for the new question.
 
 <details>
 <summary>Benchmark method</summary>
@@ -141,5 +156,16 @@ To use your own notes, copy the [example config](config.example.json) to `config
 To look up project context at the start of a new Codex chat, add this to your global `AGENTS.md`:
 
 > Before the first project task in a new chat, look up that project with local-memory-hub and keep the source line numbers. If the project is unclear, look up only the global scope (全局). Reuse the results for follow-up questions.
+
+## Update notes, memories, and the app
+
+1. **Save an edited note and search again.** Edit a Markdown or Obsidian note in a mounted folder. Each MCP process scans on its first search or handoff. After that, the next search or handoff triggers a scan once 10 seconds have elapsed since the previous one. The indexer checks modification time and size, then compares SHA-256 hashes and rebuilds chunks for files whose contents changed. A successful scan removes deleted files from search. [Refresh trigger](mcp_server.py#L122) · [Incremental indexer](source_indexer.py)
+2. **Correct an approved decision in the review UI.** You can queue a new decision from chat. To replace an existing decision, enter the old memory ID and the corrected text in the local UI's memory section, then save the correction. The old entry stays in the database with status `corrected`. Active-memory searches use the new entry. [Memory correction](app.py#L245)
+3. **Update the checkout and restart.** Close the MCP client and the review UI if it is running. Back up the config and the SQLite database at its `db_path`. If you cloned the repo and follow `main`, run the commands below in the checkout your MCP client actually launches. Reopen the client with the same config after the pull succeeds. The new MCP process loads the updated code and config and checks the SQLite schema on startup. [Releases](https://github.com/maidoudoujiushiwo/local-memory-hub/releases)
+
+~~~sh
+git status --short --branch
+git pull --ff-only origin main
+~~~
 
 Run `python -B scripts/audit_privacy.py` and `python -B tests/run_all.py` to verify a checkout. Demo and test data are fictional. [MIT license](LICENSE)
