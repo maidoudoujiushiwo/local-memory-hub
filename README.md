@@ -162,7 +162,42 @@ git pull --ff-only origin main
 
 The recommended retrieval path combines **BAAI/bge-small-zh-v1.5 and SQLite FTS5**. RRF merges semantic and lexical rankings, and the pack builder keeps source lines within a fixed budget. FTS5 also works on its own.
 
-[Get started](#connect-mcp-and-use-it-in-chat) · [Workflow diagram](#从本地笔记到下一次-ai-对话) · [Token benchmark](#one-handoff-used-691-fewer-input-tokens) · [BGE benchmark](#evidence-retrieved-with-bge) · [How to update](#update-notes-memories-and-the-app) · [中文](#给-ai-装一个本地大脑)
+[Get started](#connect-mcp-and-use-it-in-chat) · [Workflow diagram](#from-local-notes-to-your-next-ai-chat) · [Token benchmark](#one-handoff-used-691-fewer-input-tokens) · [BGE benchmark](#evidence-retrieved-with-bge) · [How to update](#update-notes-memories-and-the-app) · [中文](#给-ai-装一个本地大脑)
+
+## From local notes to your next AI chat
+
+~~~mermaid
+flowchart TB
+    DOC["Markdown / Obsidian<br/>Local project notes"]
+    CHUNK["Split notes into passages<br/>Keep filenames and line ranges"]
+    BGE["BGE-small-zh-v1.5<br/>512-dimensional semantic vectors"]
+    FTS["SQLite FTS5<br/>Keyword index"]
+    ASK["Codex / Claude Code<br/>Ask about a project in chat"]
+    RANK["Search within the project<br/>Merge semantic and lexical rankings with RRF"]
+    PACK["Handoff pack with a token budget<br/>Source excerpts with line numbers,<br/>approved memories and open tasks"]
+    ANSWER["Current or next AI chat<br/>Answer from the evidence"]
+    MEASURE["First-round payload across six tasks<br/>20,905 → 8,546 tokens (59.1% fewer)<br/><br/>Replay with history, answers and follow-up<br/>23,151 → 14,394 tokens (37.8% fewer)"]
+
+    DOC --> CHUNK
+    CHUNK --> BGE
+    CHUNK --> FTS
+    BGE --> RANK
+    FTS --> RANK
+    ASK -->|MCP| RANK
+    RANK --> PACK --> ANSWER
+    ANSWER -.-> MEASURE
+
+    classDef local fill:#e7f5ef,stroke:#3d8070,color:#133c32
+    classDef invoke fill:#edf2ff,stroke:#4c6ea9,color:#203762
+    classDef evidence fill:#fff3dc,stroke:#a96a19,color:#563308
+    classDef metrics fill:#f4efff,stroke:#785bbb,color:#3d2763
+    class DOC,CHUNK,BGE,FTS local
+    class ASK,RANK invoke
+    class PACK,ANSWER evidence
+    class MEASURE metrics
+~~~
+
+The 59.1% figure covers the text sent in the first round. The 37.8% figure includes chat history, fixed reference answers, and a follow-up for missing evidence. [Full-task replay](#what-changes-when-history-and-follow-up-count)
 
 ## How a decision makes it into the next chat
 
