@@ -12,19 +12,24 @@
 
 **需要你确认的记忆。** Agent 可以提出候选，SQLite authorizer 会把该连接的写操作限制在待审核队列，连触发器对长期记忆表的写入也会被拦截。审核规则标出讨论稿、条件句、旧版本和撤回记录。你可以在本机审核台批准符合条件的条目，或把待办转为独立任务。
 
-## 两分钟跑通一个例子
+## 直接在 AI 对话里用 MCP
 
-需要 **Python 3.11+**，且 Python 自带的 SQLite 支持 FTS5。在仓库根目录运行以下命令。默认模式使用 Python 标准库，随附四份只读的虚构 Markdown，初次运行无需联网或下载权重。
+准备支持 SQLite FTS5 的 Python 3.11+，把仓库下载到运行客户端的电脑。**由 MCP 客户端启动本地进程。** 查原文、生成交接包、提交审核候选都可以在对话里完成。默认配置挂载四份虚构 Markdown，试用无需下载模型。
+
+以 Codex CLI 为例，把 `<REPO_DIR>` 换成仓库的绝对路径：
 
 ~~~sh
-python -B app.py
+codex mcp add local-memory-hub -- python -B "<REPO_DIR>/mcp_server.py"
+codex mcp list
 ~~~
 
-打开 [本机审核台](http://127.0.0.1:8765)，选择「星海助手」，输入「离线索引 蓝灯校准」。先核对原文和行号，再点击「整理背景并生成任务包」。本地状态保存在 `data/memory_hub.sqlite3`，任务包由你检查并手动复制。
+Codex 桌面、Antigravity、Claude Code、Cursor 和 WorkBuddy 可参考 [MCP 接入指南](docs/mcp_setup.md) 和 [JSON 配置模板](docs/mcp_client_config.example.json)。客户端要能在挂载资料的环境运行本地 stdio 进程。配置好后，开一个对话试这两句：
 
-## 接到你常用的 Agent
+> 用 local-memory-hub 查星海助手的离线索引怎么更新，给我原文和行号。
+>
+> 用 local-memory-hub 把查到的决定整理成星海助手的交接包，上限 1,500 Token。
 
-Antigravity、Codex、Claude Code、Cursor 和 WorkBuddy 的配置见 [MCP 接入指南](docs/mcp_setup.md) 和 [JSON 模板](docs/mcp_client_config.example.json)。MCP 与网页审核台可以独立运行，指向同一配置时共享索引、任务和审核状态。MCP 使用 UTF-8 stdio，标准输出只传 JSON-RPC。
+要写入长期记忆，先让 Agent 提交候选。只有到人工批准这一步，才打开本机审核台。在仓库根目录运行 `python -B app.py`，并使用与 MCP 相同的配置。
 
 ## 换成自己的笔记
 
@@ -66,19 +71,24 @@ When an agent picks up a project, can it show you what was decided and where it 
 
 **Memory you approve.** An agent can propose an entry. A SQLite authorizer limits that connection to inserting pending review items, blocking even trigger-based writes to long-term memory. Review rules flag drafts, conditions, superseded versions, and withdrawals. From the local review UI, you can approve eligible entries or turn a pending action into a tracked task.
 
-## Try it in two minutes
+## Use MCP directly in your AI chat
 
-Use **Python 3.11+** with SQLite FTS5 enabled. Run the command below from the repository root. The default setup uses only the Python standard library and ships four fictional, read-only Markdown notes. The first run works offline without model weights.
+Use Python 3.11+ with SQLite FTS5, and download the repository to the machine that runs your client. **The MCP client starts the local process.** Search sources, generate handoffs, and queue proposals from the chat. The default config mounts four fictional Markdown notes and works without model downloads.
+
+For Codex CLI, replace `<REPO_DIR>` with the absolute path to your checkout:
 
 ~~~sh
-python -B app.py
+codex mcp add local-memory-hub -- python -B "<REPO_DIR>/mcp_server.py"
+codex mcp list
 ~~~
 
-Open [the local review UI](http://127.0.0.1:8765), select `星海助手` (Star Atlas Assistant), and search for `离线索引 蓝灯校准`. Check the excerpts and line numbers, then click the handoff button. Local state is stored in `data/memory_hub.sqlite3`. You review and copy the pack yourself.
+See the [MCP setup guide](docs/mcp_setup.md) and [JSON template](docs/mcp_client_config.example.json) for Codex desktop, Antigravity, Claude Code, Cursor, and WorkBuddy. Your client must be able to run a local stdio process in the environment where the notes are mounted. Once configured, open a chat and try:
 
-## Connect your agent
+> Use local-memory-hub to find how 星海助手 updates its offline index. Give me the original excerpt and line numbers.
+>
+> Use local-memory-hub to turn that decision into a 星海助手 handoff pack with a 1,500-token budget.
 
-See the [MCP setup guide](docs/mcp_setup.md) and [JSON template](docs/mcp_client_config.example.json) for Antigravity, Codex, Claude Code, Cursor, and WorkBuddy. MCP and the review UI run independently and share the index, tasks, and review state when they use the same configuration. MCP uses UTF-8 stdio and reserves stdout for JSON-RPC.
+To save a long-term memory, ask the agent to queue a proposal. Open the local review UI when you want to approve one. Run `python -B app.py` from the checkout with the same config as your MCP server.
 
 ## Use your own vault
 
