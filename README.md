@@ -2,7 +2,7 @@
 
 **换一个 AI、开一个新对话，项目都能接着做。** Local Memory Hub 让支持 MCP 的 AI 客户端共用你本机的 Markdown 或 Obsidian 笔记、已确认的决定和未完成的任务。先查到「上次定了什么、原文在哪、现在做什么」，需要交接时，再把相关内容装进一份限长的 Markdown。
 
-[开始使用](#接上-mcp就在对话里用) · [Token 实测](#实测同一个接手问题少用-691-的输入-token) · [如何更新](#如何更新资料记忆和程序) · [English](#local-memory-for-your-ai)
+[开始使用](#接上-mcp就在对话里用) · [Token 实测](#实测同一个接手问题少用-691-的输入-token) · [答案实测](#全文和交接包的答案差多少) · [如何更新](#如何更新资料记忆和程序) · [English](#local-memory-for-your-ai)
 
 ## 一个决定，怎么从上个对话传到下个对话
 
@@ -34,7 +34,7 @@
 
 短包保留了两条核对所需的原文。「客户端负责启动进程」在 [MCP 接入说明第 4 行](docs/mcp_setup.md#L4)；「默认硬上限为 1,500 个估算 Token」在[架构说明第 9 行](docs/architecture.md#L9)。省下的是新对话里需要重发的背景。MCP 在本机先按任务找片段，再按预算拼成一包。节省比例随问题和原本要发的资料变化。
 
-**这次核对的是证据覆盖。** 原问题的两条依据都在短包里，两种输入各自生成的答案还没有做对照。原短包省掉了[架构说明第 22 行](docs/architecture.md#L22)关于人工审核和 `pending_review` 的规则。后来改问审核规则，按相同的 1,500 个估算 Token 预算重新打包，找回了这段原文。接手范围从部署变成审核时，按新问题检索或重新打包。
+**这次核对的是证据覆盖。** 原问题的两条依据都在短包里。下节用六道题比较两种输入生成的回答。原短包省掉了[架构说明第 22 行](docs/architecture.md#L22)关于人工审核和 `pending_review` 的规则。后来改问审核规则，按相同的 1,500 个估算 Token 预算重新打包，找回了这段原文。接手范围从部署变成审核时，按新问题检索或重新打包。
 
 <details>
 <summary>实测方法</summary>
@@ -42,6 +42,24 @@
 在 [`9046ba1`](https://github.com/maidoudoujiushiwo/local-memory-hub/tree/9046ba126268574b05a8d6036f20191b81f7c3fb) 上取 `docs/architecture.md`、`docs/mcp_setup.md` 和 `docs/why-not-lora.md`，挂到同一个临时项目。用实际 MCP stdio 调用 `memory_compile_pack`，设 `token_budget=1500`、`use_local_model=false`，以 SQLite FTS5 检索。全文一组带文件名，交接包一组保留包内路径和行号。两组都带同一个问题，用 `tiktoken` 0.12.0 的 `o200k_base` 直接计数。交接包本身的内置估算为 1,207。测量范围是本次转交的输入文字，运行过程中没有调用云端模型。 [分词器计数文档](https://cookbook.openai.com/examples/how_to_count_tokens_with_tiktoken)
 
 </details>
+
+## 全文和交接包的答案差多少
+
+**六个任务里，两组都答对了 20/24 个关键事实。带正确原文行号的事实，全文是 19/24，短包是 15/24。** 同一个本机 Qwen3-4B-Q4_K_M 各答一次，输入合计从 24,088 降到 9,962 Token，减少 **58.6%**。短包在生成前带上了 21/24 项的预设证据行。
+
+| 任务 | 全文事实 | 全文引用 | 短包事实 | 短包引用 |
+| --- | ---: | ---: | ---: | ---: |
+| 客户端接入 | 4/4 | 4/4 | 2/4 | 1/4 |
+| 审核与写入权限 | 3/4 | 3/4 | 3/4 | 3/4 |
+| 索引更新和删除 | 4/4 | 4/4 | 4/4 | 0/4 |
+| 交接包与发送规则 | 3/4 | 3/4 | 4/4 | 4/4 |
+| 接手示例项目 | 2/4 | 2/4 | 3/4 | 3/4 |
+| 解读早期盲测 | 4/4 | 3/4 | 4/4 | 4/4 |
+| **合计** | 20/24 | 19/24 | 20/24 | 15/24 |
+
+差异主要发生在具体任务上。**索引维护题**里，短包组答对四项，却都引到标题第 1 行，正文在第 7 行。**客户端接入题**缺了三项原文，模型还把客户端配置路径当成 Hub 的默认配置。**示例项目**只有三份短笔记，全文需 807 Token，交接包需 1,206 Token。
+
+每个任务核对 4 项。事实得分要求答对关键细节，引用得分还要求原文行号能支持答案，且该行确实在模型输入中。这是一个本机模型的单次实测。 [题目、原文行号和 12 份模型回答](docs/handoff-quality-benchmark.md)
 
 ## 技术上怎么做
 
@@ -90,7 +108,7 @@ git pull --ff-only origin main
 
 **Switch AI clients or start a new chat and pick up where you left off.** Local Memory Hub gives MCP clients access to the same local Markdown or Obsidian notes, approved decisions, and open tasks. Ask what was decided, where it was recorded, and what to do next. When you hand off the work, send a Markdown brief with a token budget and references to the original lines.
 
-[Get started](#connect-mcp-and-use-it-in-chat) · [Token benchmark](#one-handoff-used-691-fewer-input-tokens) · [How to update](#update-notes-memories-and-the-app) · [中文](#给-ai-装一个本地大脑)
+[Get started](#connect-mcp-and-use-it-in-chat) · [Token benchmark](#one-handoff-used-691-fewer-input-tokens) · [Answer quality](#answer-quality-with-full-text-and-handoff-packs) · [How to update](#update-notes-memories-and-the-app) · [中文](#给-ai-装一个本地大脑)
 
 ## How a decision makes it into the next chat
 
@@ -120,7 +138,7 @@ This handoff used three public documents from the repo. Both inputs carried the 
 
 The brief retained both facts. The client launches the server ([MCP setup, line 4](docs/mcp_setup.md#L4)), and the default hard cap is 1,500 estimated tokens ([architecture, line 9](docs/architecture.md#L9)). The smaller input comes from searching the local files for the task and passing on the matching excerpts. The reduction depends on the question and what you would otherwise send.
 
-**This test checked evidence coverage.** The brief kept the two facts required for the original question. Comparing the answers a model produces would require a separate test. The first brief left out the `pending_review` rule and human approval process in [architecture, line 22](docs/architecture.md#L22). A new brief focused on review brought back that passage with the same budget of 1,500 estimated tokens. If the task changes from setup to review, search again or rebuild the brief for the new question.
+**This test checked evidence coverage.** The brief kept the two facts required for the original question. The next section compares generated answers across six tasks. The first brief left out the `pending_review` rule and human approval process in [architecture, line 22](docs/architecture.md#L22). A new brief focused on review brought back that passage with the same budget of 1,500 estimated tokens. If the task changes from setup to review, search again or rebuild the brief for the new question.
 
 <details>
 <summary>Benchmark method</summary>
@@ -128,6 +146,24 @@ The brief retained both facts. The client launches the server ([MCP setup, line 
 The test mounted `docs/architecture.md`, `docs/mcp_setup.md`, and `docs/why-not-lora.md` from [`9046ba1`](https://github.com/maidoudoujiushiwo/local-memory-hub/tree/9046ba126268574b05a8d6036f20191b81f7c3fb) as one temporary project. It called `memory_compile_pack` over MCP stdio with `token_budget=1500`, `use_local_model=false`, and SQLite FTS5 retrieval. The full-text input included filenames. The handoff input kept its paths and line ranges. Both used the same prompt and were counted with `o200k_base` in `tiktoken` 0.12.0. The built-in estimate for the pack alone was 1,207. The figures cover text for this handoff, measured locally without calling a hosted model. [Tokenizer counting guide](https://cookbook.openai.com/examples/how_to_count_tokens_with_tiktoken)
 
 </details>
+
+## Answer quality with full text and handoff packs
+
+**Both inputs yielded 20 correct facts out of 24 across six tasks. Full documents produced 19 facts with supporting line references, and handoff packs produced 15.** The same local Qwen3-4B-Q4_K_M answered each pair. Total input fell from 24,088 to 9,962 tokens, a **58.6% reduction**. The packs included a reference evidence line for 21 of the 24 checks before generation.
+
+| Task | Full facts | Full citations | Pack facts | Pack citations |
+| --- | ---: | ---: | ---: | ---: |
+| Connect a new MCP client | 4/4 | 4/4 | 2/4 | 1/4 |
+| Review the memory-write boundary | 3/4 | 3/4 | 3/4 | 3/4 |
+| Check index refresh and deletion | 4/4 | 4/4 | 4/4 | 0/4 |
+| Hand off to another AI | 3/4 | 3/4 | 4/4 | 4/4 |
+| Pick up Star Atlas Assistant | 2/4 | 2/4 | 3/4 | 3/4 |
+| Interpret the prototype evaluation | 4/4 | 3/4 | 4/4 | 4/4 |
+| **Total** | 20/24 | 19/24 | 20/24 | 15/24 |
+
+The differences depended on the task. In the **index maintenance** task, the pack answer got all four facts right and cited the title at line 1 for every one. The evidence was on line 7. In the **MCP setup** task, three source passages were missing from the pack, and the model mistook a client config path for the Hub default. The **demo project** had only three short notes. The full-text input used 807 tokens and the pack used 1,206.
+
+Fact credit requires the requested details to be correct. Citation credit also requires a source line that supports the answer and appeared in that input. Each task has four checks. This is one run on one local model. [Questions, line references, and all 12 answers](docs/handoff-quality-benchmark.md)
 
 ## How it works under the hood
 
