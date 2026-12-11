@@ -4,7 +4,42 @@
 
 核心检索方案是 **BAAI/bge-small-zh-v1.5 + SQLite FTS5**。RRF 合并语义和词法结果，打包器按行保留原文，在预算内组装交接包。纯 FTS5 可独立运行。
 
-[开始使用](#接上-mcp就在对话里用) · [Token 实测](#实测同一个接手问题少用-691-的输入-token) · [BGE 实测](#实测-bge-找到了哪些原文) · [如何更新](#如何更新资料记忆和程序) · [English](#local-memory-for-your-ai)
+[开始使用](#接上-mcp就在对话里用) · [总图](#从本地笔记到下一次-ai-对话) · [Token 实测](#实测同一个接手问题少用-691-的输入-token) · [BGE 实测](#实测-bge-找到了哪些原文) · [如何更新](#如何更新资料记忆和程序) · [English](#local-memory-for-your-ai)
+
+## 从本地笔记到下一次 AI 对话
+
+~~~mermaid
+flowchart TB
+    DOC["Markdown / Obsidian<br/>本机笔记 · Local notes"]
+    CHUNK["切分原文，保留文件和行号<br/>Chunk with file and line"]
+    BGE["BGE-small-zh-v1.5<br/>512 维语义向量 · 512D vectors"]
+    FTS["SQLite FTS5<br/>关键词索引 · Keyword index"]
+    ASK["Codex / Claude Code<br/>在对话里问项目 · Ask about a project"]
+    RANK["在项目内检索<br/>RRF 合并词法和语义排名<br/>Merge lexical and semantic hits"]
+    PACK["限长交接包 · Handoff pack<br/>相关原文、行号、已确认记忆和待办<br/>Excerpts, source lines, memories and tasks"]
+    ANSWER["当前或下一个 AI 对话<br/>Answer from the evidence"]
+    MEASURE["六题发送文本 · Payload only<br/>20,905 → 8,546 Token · 省 59.1%<br/><br/>含历史、输出和补查 · Full-task replay<br/>23,151 → 14,394 Token · 省 37.8%"]
+
+    DOC --> CHUNK
+    CHUNK --> BGE
+    CHUNK --> FTS
+    BGE --> RANK
+    FTS --> RANK
+    ASK -->|MCP| RANK
+    RANK --> PACK --> ANSWER
+    ANSWER -.-> MEASURE
+
+    classDef local fill:#e7f5ef,stroke:#3d8070,color:#133c32
+    classDef invoke fill:#edf2ff,stroke:#4c6ea9,color:#203762
+    classDef evidence fill:#fff3dc,stroke:#a96a19,color:#563308
+    classDef metrics fill:#f4efff,stroke:#785bbb,color:#3d2763
+    class DOC,CHUNK,BGE,FTS local
+    class ASK,RANK invoke
+    class PACK,ANSWER evidence
+    class MEASURE metrics
+~~~
+
+总图中的 59.1% 是同六个任务的发送文本节省。37.8% 来自下方的全任务回放，将会话历史、输出和补查一起计数。
 
 ## 一个决定，怎么从上个对话传到下个对话
 
@@ -57,6 +92,17 @@
 | 六个交接包的估算 Token 合计 | 8,002 | 7,976 |
 
 BGE 为 **18 个片段**生成了 **512 维向量**，六次查询均走混合检索。这批资料较少，两组覆盖了同样的证据。三项漏掉的证据都在客户端接入指南。逐项补查时，两组都在 `--config` 参数那一问找到了目标原文，其余两问仍未命中。这里衡量原文能否被找到、保留并回查。 [逐题证据与行号](docs/handoff-quality-benchmark.md)
+
+### 算上会话和补查，整条任务省多少
+
+同六题回放。两组使用相同的系统提示、对话历史和最终参考答案。全文组每题一次完成。交接包组在接入题漏了三项证据，回放中补发了那份接入指南，并带上同一会话的前文再答一次。
+
+| 消耗范围 | 贴全文 | BGE 交接包 | 少用 |
+| --- | ---: | ---: | ---: |
+| 首轮发送的任务和资料 | 20,905 | 8,546 | 59.1% |
+| 整条任务的输入和输出文本 | 23,151 | 14,394 | 37.8% |
+
+以 `o200k_base` 对消息内容计数。每次请求共享的系统提示和历史合计 279 Token。输出采用固定参考答案，补查使用真实的漏项和原文，数字是工作流回放的文本 Token。接入题加入补查后，交接包流程用 5,424 Token，全文流程用 4,432 Token。
 
 ## 技术上怎么做
 
@@ -116,7 +162,7 @@ git pull --ff-only origin main
 
 The recommended retrieval path combines **BAAI/bge-small-zh-v1.5 and SQLite FTS5**. RRF merges semantic and lexical rankings, and the pack builder keeps source lines within a fixed budget. FTS5 also works on its own.
 
-[Get started](#connect-mcp-and-use-it-in-chat) · [Token benchmark](#one-handoff-used-691-fewer-input-tokens) · [BGE benchmark](#evidence-retrieved-with-bge) · [How to update](#update-notes-memories-and-the-app) · [中文](#给-ai-装一个本地大脑)
+[Get started](#connect-mcp-and-use-it-in-chat) · [Workflow diagram](#从本地笔记到下一次-ai-对话) · [Token benchmark](#one-handoff-used-691-fewer-input-tokens) · [BGE benchmark](#evidence-retrieved-with-bge) · [How to update](#update-notes-memories-and-the-app) · [中文](#给-ai-装一个本地大脑)
 
 ## How a decision makes it into the next chat
 
@@ -167,6 +213,17 @@ We tested the local **BAAI/bge-small-zh-v1.5** embedding model (about **95.8 MB*
 | Estimated tokens across six packs | 8,002 | 7,976 |
 
 BGE produced **512-dimensional vectors for 18 chunks**, and all six queries used hybrid retrieval. Both methods covered the same evidence in this small corpus. All three misses were in the client setup guide. Queried separately, both methods recovered the target passage for the `--config` question. The other two still missed their target lines. These figures measure retrieval, evidence retention, and traceability. [Questions, evidence, and source lines](docs/handoff-quality-benchmark.md)
+
+### What changes when history and follow-up count
+
+We replayed the same six tasks with a shared system prompt, chat history, and fixed final answers. The full-text workflow used one round per task. For the setup task, the pack missed three evidence points, so the replay added the setup guide and carried the existing conversation into a second round.
+
+| What was counted | Full text | BGE pack | Reduction |
+| --- | ---: | ---: | ---: |
+| First-round question and source text | 20,905 | 8,546 | 59.1% |
+| Full workflow input and output text | 23,151 | 14,394 | 37.8% |
+
+We counted message text with `o200k_base`. The shared system prompt and history added 279 tokens per request. The replay used fixed reference answers and the actual missing evidence, with counts based on text in the workflow. The setup task used 5,424 tokens with the pack and its follow-up, compared with 4,432 using the full text.
 
 ## How it works under the hood
 
