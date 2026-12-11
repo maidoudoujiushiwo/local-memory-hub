@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "local-memory-hub": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "-B",
+        "<REPO_DIR>/mcp_server.py"
+      ]
+    }
+  }
+}

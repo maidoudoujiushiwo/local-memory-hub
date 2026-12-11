@@ -1,0 +1,11 @@
+[project]
+name = "local-memory-hub"
+version = "1.0.0"
+description = "A local-first Markdown memory and review hub with a stdio MCP server"
+requires-python = ">=3.11"
+readme = "README.md"
+license = {file = "LICENSE"}
+dependencies = []
+
+[project.optional-dependencies]
+vector = ["numpy>=1.26", "torch>=2.6", "transformers>=4.41,<5", "huggingface-hub>=0.25,<1"]

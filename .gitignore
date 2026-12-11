@@ -1,0 +1,36 @@
+# Runtime state and local settings
+config.json
+.env
+.env.*
+.venv/
+venv/
+data/
+models/
+logs/
+runtime/
+*.sqlite*
+*.db*
+*.gguf
+*.safetensors
+*.onnx
+*.bin
+*.bak*
+*.log
+*.zip
+*.7z
+*.rar
+
+# Python and build artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+build/
+dist/
+*.egg-info/
+
+# Editor/OS state
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

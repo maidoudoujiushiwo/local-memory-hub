@@ -1,0 +1,42 @@
+{
+  "db_path": "data/memory_hub.sqlite3",
+  "http_port": 8765,
+  "model_base_url": null,
+  "model_name": "local-model",
+  "handoff_default_use_model": false,
+  "embedding_model_dir": "models/embeddings/bge-small-zh-v1.5",
+  "source_roots": [
+    {
+      "alias": "local_archive",
+      "path": "data/source",
+      "readonly": false
+    },
+    {
+      "alias": "demo",
+      "path": "examples/demo_kb",
+      "readonly": true
+    }
+  ],
+  "project_rules": [
+    {
+      "match": "星海助手",
+      "project": "星海助手"
+    },
+    {
+      "match": "青松笔记",
+      "project": "青松笔记"
+    }
+  ],
+  "ignore_patterns": [
+    ".git/**",
+    ".obsidian/**",
+    ".agents/**",
+    "node_modules/**",
+    ".venv/**",
+    "__pycache__/**",
+    "images/**",
+    "**/images/**",
+    "**/backup/**",
+    "**/backups/**"
+  ]
+}

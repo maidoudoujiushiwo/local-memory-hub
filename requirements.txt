@@ -1,0 +1,2 @@
+# Core HTTP, FTS5 and MCP use only the Python standard library.
+# Install requirements-vector.txt only for optional BGE semantic retrieval.
